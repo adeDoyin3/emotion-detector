@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Emotion Detection — Dashboard</title>
+
+  <!-- Tailwind CDN (no build) - good for minimal prototypes -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- GSAP for animations -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+
+  <!-- Small meta styling override -->
+  <style>
+    /* keep file tiny — only micro tweaks */
+    body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;}
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+  <div class="min-h-screen max-w-6xl mx-auto p-6">
+
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-6">
+      <div class="flex items-center gap-4">
+        <!-- subtle logo -->
+        <div class="w-12 h-12 bg-gradient-to-r from-rose-300 via-indigo-300 to-sky-300 rounded-lg shadow-sm flex items-center justify-center">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M3 12h3l3-8 4 16 3-10 4 6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-semibold">Emotion Detection</h1>
+          <p class="text-sm text-slate-500">Minimal dashboard • Tailwind + GSAP • Uses a trained model</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button id="refreshBtn" class="px-4 py-2 rounded-md bg-white shadow-sm border border-slate-200 hover:shadow-md transition">
+          Refresh
+        </button>
+        <button id="help" class="px-4 py-2 rounded-md text-white bg-indigo-600 hover:bg-indigo-700 transition">Help</button>
+      </div>
+    </header>
+
+    <!-- Summary cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <div class="card p-4 rounded-xl bg-white shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-sm text-slate-500">Last Prediction</p>
+            <p id="lastPrediction" class="text-lg font-medium mt-1">—</p>
+          </div>
+          <div class="text-slate-400 text-xs">now</div>
+        </div>
+      </div>
+
+      <div class="card p-4 rounded-xl bg-white shadow-sm border border-slate-100">
+        <div>
+          <p class="text-sm text-slate-500">Confidence</p>
+          <p id="confidence" class="text-lg font-medium mt-1">—%</p>
+        </div>
+      </div>
+
+      <div class="card p-4 rounded-xl bg-white shadow-sm border border-slate-100">
+        <div>
+          <p class="text-sm text-slate-500">Saved Entries</p>
+          <p id="entriesCount" class="text-lg font-medium mt-1">—</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main layout: left = capture/upload, right = preview/history -->
+    <main class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- Left: capture/upload -->
+      <div class="lg:col-span-2 space-y-4">
+
+        <!-- Card: Upload -->
+        <div class="p-5 rounded-2xl bg-white shadow-lg border border-slate-100">
+          <h2 class="text-lg font-semibold mb-2">Upload an image</h2>
+          <p class="text-sm text-slate-500 mb-4">Upload a face image and get an emotion prediction.</p>
+
+          <form id="uploadForm" class="flex flex-col sm:flex-row gap-3">
+            <input id="name" name="name" placeholder="Your name (optional)" class="px-3 py-2 rounded-md border border-slate-200 bg-slate-50 focus:outline-none" />
+            <input id="fileInput" type="file" accept="image/*" class="hidden" />
+            <label for="fileInput" class="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-md bg-slate-100 border border-slate-200 hover:bg-slate-50 transition">
+              <svg class="w-4 h-4 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="text-sm text-slate-600">Choose file</span>
+            </label>
+            <button type="submit" class="ml-auto px-5 py-2 rounded-md bg-indigo-600 text-white hover:bg-indigo-700 transform hover:-translate-y-0.5 transition">Predict</button>
+          </form>
+        </div>
+
+        <!-- Card: Webcam -->
+        <div class="p-5 rounded-2xl bg-white shadow-lg border border-slate-100">
+          <h2 class="text-lg font-semibold mb-2">Use webcam</h2>
+          <p class="text-sm text-slate-500 mb-4">Allow camera and capture a frame for prediction.</p>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+            <div class="col-span-2">
+              <video id="video" class="w-full rounded-md bg-black" autoplay playsinline muted style="aspect-ratio: 4/3;"></video>
+            </div>
+            <div class="space-y-3">
+              <button id="captureBtn" class="w-full px-4 py-2 rounded-md bg-emerald-500 text-white hover:bg-emerald-600 transition transform hover:-translate-y-0.5">Capture</button>
+              <button id="stopCam" class="w-full px-4 py-2 rounded-md bg-slate-100 border border-slate-200">Stop</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Small note -->
+        <p class="text-xs text-slate-400">This prototype expects the server to be running and a trained model available at <code>trained_models/emotion_cnn_v1.h5</code>.</p>
+      </div>
+
+      <!-- Right: Preview -->
+      <aside class="space-y-4">
+        <div class="p-4 rounded-2xl bg-white shadow-lg border border-slate-100">
+          <h3 class="text-sm font-medium text-slate-500">Result</h3>
+          <div id="resultBox" class="mt-3">
+            <img id="resultImg" src="" alt="" class="w-full rounded-md object-cover hidden" />
+            <div id="resultText" class="text-2xl font-semibold mt-4">No prediction yet</div>
+            <div id="resultSub" class="text-sm text-slate-500 mt-1">Upload or capture an image to start</div>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-white shadow-lg border border-slate-100">
+          <h3 class="text-sm font-medium text-slate-500">Recent</h3>
+          <ul id="history" class="mt-3 space-y-2 text-sm text-slate-600">
+            <!-- JS fills this -->
+          </ul>
+        </div>
+      </aside>
+    </main>
+
+  </div>
+
+  <!-- Minimal JS: handle capture/upload, send to /predict, animate with GSAP -->
+  <script>
+    // --- utilities ---
+    const $ = (s) => document.querySelector(s);
+    const uploadForm = $('#uploadForm');
+    const fileInput = $('#fileInput');
+    const video = $('#video');
+    const captureBtn = $('#captureBtn');
+    const stopCam = $('#stopCam');
+    const resultText = $('#resultText');
+    const resultSub = $('#resultSub');
+    const resultImg = $('#resultImg');
+    const lastPrediction = $('#lastPrediction');
+    const confidenceEl = $('#confidence');
+    const entriesCount = $('#entriesCount');
+    const historyList = $('#history');
+    const refreshBtn = $('#refreshBtn');
+
+    // small in-memory history (keeps UI minimal)
+    const HISTORY = [];
+
+    // --- GSAP: entrance animations ---
+    gsap.registerPlugin(ScrollTrigger);
+    // fade-in the header and cards
+    gsap.from("header", {opacity:0, y:-12, duration:0.6, ease:"power2.out"});
+    gsap.from(".card, .card *", {opacity:0, y:10, duration:0.6, stagger:0.06, delay:0.08});
+    // cards & content slide-up on scroll
+    gsap.utils.toArray(".card, .p-5").forEach(el => {
+      gsap.from(el, {
+        scrollTrigger: { trigger: el, start: "top 90%" },
+        opacity: 0,
+        y: 18,
+        duration: 0.6
+      });
+    });
+    // subtle hover for primary buttons
+    document.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("mouseenter", () => gsap.to(btn, { scale: 1.02, duration: 0.12 }));
+      btn.addEventListener("mouseleave", () => gsap.to(btn, { scale: 1.0, duration: 0.12 }));
+    });
+
+    // --- Camera setup ---
+    let stream = null;
+    async function startCamera(){
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+        video.srcObject = stream;
+      } catch (e) {
+        console.warn("Camera not available", e);
+      }
+    }
+    startCamera();
+
+    stopCam.addEventListener('click', () => {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+        video.srcObject = null;
+      }
+    });
+
+    // capture and send to server (base64)
+    captureBtn.addEventListener('click', async () => {
+      if (!video.srcObject) return alert('Camera not started');
+      // draw frame to canvas
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataURL = canvas.toDataURL('image/jpeg', 0.9);
+      await sendImageBase64(dataURL, $('#name').value || 'Anonymous');
+    });
+
+    // upload via file input
+    fileInput.addEventListener('change', async (e) => {
+      const file = fileInput.files[0];
+      if (!file) return;
+      // convert to base64 (very small snippet)
+      const reader = new FileReader();
+      reader.onload = async () => {
+        await sendImageBase64(reader.result, $('#name').value || 'Anonymous');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // submit form (trigger file dialog)
+    uploadForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!fileInput.files.length) {
+        // trigger file input click
+        fileInput.click();
+      } else {
+        // file chosen; handled by change event
+      }
+    });
+
+    // send base64 to backend
+    async function sendImageBase64(dataURL, name) {
+      // show loading animation
+      gsap.to(resultText, { opacity: 0.6, duration: 0.12 });
+      resultText.textContent = 'Predicting...';
+      resultSub.textContent = '';
+
+      const form = new FormData();
+      form.append('image_base64', dataURL);
+      form.append('name', name);
+
+      try {
+        const res = await fetch('/predict', { method: 'POST', body: form });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        // update UI
+        const emo = data.emotion;
+        const conf = Math.round((data.confidence || 0) * 100);
+        resultText.textContent = emo.toUpperCase();
+        resultSub.textContent = `${conf}% confidence`;
+        resultImg.src = data.image_path;
+        resultImg.classList.remove('hidden');
+
+        // update summary
+        lastPrediction.textContent = emo;
+        confidenceEl.textContent = `${conf}%`;
+        HISTORY.unshift({ name, emo, conf, ts: new Date().toLocaleString() });
+        entriesCount.textContent = HISTORY.length;
+        renderHistory();
+
+        // subtle card "pop" on new result
+        gsap.fromTo('#resultBox', { scale: 0.995 }, { scale: 1, duration: 0.18, ease: "power1.out" });
+
+      } catch (err) {
+        resultText.textContent = 'Error';
+        resultSub.textContent = err.message || 'Prediction failed';
+        console.error(err);
+      } finally {
+        gsap.to(resultText, { opacity: 1, duration: 0.12 });
+      }
+    }
+
+    function renderHistory(){
+      historyList.innerHTML = HISTORY.slice(0,6).map(h => `
+        <li class="flex items-center justify-between">
+          <div>
+            <div class="font-medium">${h.emo}</div>
+            <div class="text-xs text-slate-400">${h.name} • ${h.ts}</div>
+          </div>
+          <div class="text-sm text-slate-500">${h.conf}%</div>
+        </li>
+      `).join('');
+    }
+
+    // small refresh demo (no backend refresh)
+    refreshBtn.addEventListener('click', () => {
+      gsap.fromTo('header', { y:-6, opacity:0.95 }, { y:0, opacity:1, duration:0.35 });
+    });
+
+  </script>
+</body>
+</html>
